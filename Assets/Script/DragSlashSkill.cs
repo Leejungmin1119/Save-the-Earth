@@ -10,14 +10,17 @@ public sealed class DragSlashSkill : MonoBehaviour
 {
     [SerializeField] Camera view;
     [SerializeField] Text countdown;
+    [SerializeField] RectTransform timeGauge;
+    [SerializeField] RectTransform timeFill;
     [SerializeField] Text cancelReason;
     [SerializeField] Outline slotBorder;
     [SerializeField] RectTransform cooldownShade;
     [SerializeField] Image keyBadge;
+    [SerializeField, Min(1)] int damage = 50;
     [SerializeField, Min(.1f)] float duration = 5f;
     [SerializeField, Min(.01f)] float colorReturnTime = .6f;
     [SerializeField, Min(1f)] float minimumDragPixels = 50f;
-    [SerializeField, Range(5f, 90f)] float maxBendAngle = 40f;
+    [SerializeField, Range(5f, 90f)] float maxBendAngle = 20f;
     [SerializeField, Range(.01f, 1f)] float slowMotionScale = .05f;
     [SerializeField, Min(0f)] float cooldown = 5f;
     [SerializeField] DragTrail.Settings trailSettings = new();
@@ -26,6 +29,7 @@ public sealed class DragSlashSkill : MonoBehaviour
 
     readonly List<SwordWave> waves = new();
     readonly List<Vector2> path = new(128);
+    readonly List<Vector2> stroke = new(64);
     Color readyBorder, keyColor;
     Font messageFont;
     float hideReasonAt;
@@ -52,6 +56,7 @@ public sealed class DragSlashSkill : MonoBehaviour
             new[] { "Malgun Gothic Bold", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 24);
         cancelReason.font = messageFont;
         ShowReady();
+        timeGauge.gameObject.SetActive(false);
         monochrome = new GameObject("Slash Monochrome").AddComponent<Volume>();
         monochrome.transform.SetParent(transform, false);
         monochrome.isGlobal = true;
@@ -83,8 +88,8 @@ public sealed class DragSlashSkill : MonoBehaviour
             Time.fixedDeltaTime = previousFixedStep * slowMotionScale;
             look.enabled = false;
             Cursor.visible = true;
-            countdown.color = Color.white;
-            countdown.fontSize = 32;
+            countdown.text = "";
+            timeGauge.gameObject.SetActive(true);
             monochrome.weight = 1;
         }
 
@@ -94,6 +99,8 @@ public sealed class DragSlashSkill : MonoBehaviour
             Finish(now);
         }
         if (active) ReadDrag(now);
+        if (active)
+            timeFill.anchorMax = new Vector2(Mathf.Clamp01((endsAt - now) / duration), 1);
         if (active || now < readyAt || displayed != 0)
         {
             float dark = active ? 1f : Mathf.Clamp01((readyAt - now) / Mathf.Max(.001f, cooldown));
@@ -102,9 +109,9 @@ public sealed class DragSlashSkill : MonoBehaviour
         if (!active && monochrome.weight > 0)
             monochrome.weight = Mathf.SmoothStep(1, 0, (now - endsAt) / colorReturnTime);
 
-        int remaining = active ? Mathf.CeilToInt(Mathf.Min(duration, endsAt - now))
+        int remaining = active ? 0
             : Mathf.CeilToInt(Mathf.Clamp(readyAt - now, 0, cooldown));
-        if (displayed != remaining)
+        if (!active && displayed != remaining)
         {
             displayed = remaining;
             if (remaining > 0) countdown.text = remaining.ToString();
@@ -144,10 +151,10 @@ public sealed class DragSlashSkill : MonoBehaviour
         if (!dragging) return;
         trail.Append(point);
         effects.Trace(point);
-        // Ignore tiny pointer jitter, but always include the release point.
+        // Keep the same pixel samples as the visible trail.
         bool released = mouse.leftButton.wasReleasedThisFrame;
         float distanceSquared = (point - path[path.Count - 1]).sqrMagnitude;
-        if (distanceSquared >= 64f || (released && distanceSquared > 0f))
+        if (distanceSquared >= 1f || (released && distanceSquared > 0f))
             path.Add(point);
         if (released)
         {
@@ -165,22 +172,22 @@ public sealed class DragSlashSkill : MonoBehaviour
     bool ValidStroke(Vector2 end)
     {
         Vector2 direction = end - origin;
-        float length = 0f, squaredAngles = 0f;
-        for (int i = 1; i < path.Count; i++)
+        LineUtility.Simplify(path, 1.5f, stroke);
+        float length = 0f, minAngle = 0f, maxAngle = 0f;
+        for (int i = 1; i < stroke.Count; i++)
         {
-            Vector2 segment = path[i] - path[i - 1];
-            float distance = segment.magnitude;
-            float angle = Vector2.Angle(direction, segment);
-            length += distance;
-            squaredAngles += distance * angle * angle;
+            Vector2 segment = stroke[i] - stroke[i - 1];
+            float angle = Vector2.SignedAngle(direction, segment);
+            length += segment.magnitude;
+            minAngle = Mathf.Min(minAngle, angle);
+            maxAngle = Mathf.Max(maxAngle, angle);
         }
         if (length < minimumDragPixels)
         {
             Notify($"드래그가 너무 짧습니다 ({minimumDragPixels:0}픽셀 이상)");
             return false;
         }
-        // Length-weighted RMS keeps brief wobbles small and penalizes backtracking.
-        if (direction.sqrMagnitude < 1f || squaredAngles > length * maxBendAngle * maxBendAngle)
+        if (direction.sqrMagnitude < 1f || maxAngle - minAngle >= maxBendAngle - .001f)
         {
             Notify("드래그가 너무 꺾였습니다");
             return false;
@@ -197,15 +204,18 @@ public sealed class DragSlashSkill : MonoBehaviour
 
     void Slash(Vector2 end)
     {
-        Vector3 normal = Vector3.Cross(view.ScreenPointToRay(origin).direction,
-            view.ScreenPointToRay(end).direction).normalized;
-        if (normal == Vector3.zero) return;
-        var plane = new Plane(normal, view.transform.position);
         effects.Release(end);
         bool hit = false;
+        foreach (var npc in FindObjectsByType<NpcDamage>())
+        {
+            if (!npc.isActiveAndEnabled || !npc.Slash(view, stroke, damage, out var point))
+                continue;
+            hit = true;
+            effects.Impact(point, true, false);
+        }
         foreach (var target in FindObjectsByType<SliceableBuilding>())
         {
-            if (!target.isActiveAndEnabled || !target.Slice(plane, view, origin, end, out var point))
+            if (!target.isActiveAndEnabled || !target.SlicePath(view, stroke, out var point))
                 continue;
             hit = true;
             effects.Impact(point, false, true);
@@ -216,7 +226,7 @@ public sealed class DragSlashSkill : MonoBehaviour
             kick = (end - origin).normalized * .45f;
             kickTime = .16f;
         }
-        waves.Add(new SwordWave(view, waveSettings, origin, end, wind));
+        waves.Add(new SwordWave(view, waveSettings, origin, end, wind, stroke));
     }
 
     void LateUpdate()
@@ -250,6 +260,7 @@ public sealed class DragSlashSkill : MonoBehaviour
     {
         CancelDrag();
         active = false;
+        if (timeGauge) timeGauge.gameObject.SetActive(false);
         endsAt = now;
         readyAt = now + cooldown;
         Time.timeScale = previousScale;

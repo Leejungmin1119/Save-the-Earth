@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -54,7 +55,10 @@ public sealed class SwordWave
     readonly float duration;
     float age;
 
-    public SwordWave(Camera camera, Settings settings, Vector2 from, Vector2 to, Material material)
+    readonly Mesh ribbon;
+
+    public SwordWave(Camera camera, Settings settings, Vector2 from, Vector2 to, Material material,
+        List<Vector2> path = null)
     {
         duration = Mathf.Max(.01f, settings.duration);
         Vector2 stroke = to - from;
@@ -70,7 +74,39 @@ public sealed class SwordWave
             Mathf.Atan2(stroke.y, stroke.x) * Mathf.Rad2Deg, Vector3.forward);
         go.transform.localScale = new Vector3((stroke.magnitude + width * 1.6f) * unit,
             width * unit, 1);
-        go.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+        var filter = go.AddComponent<MeshFilter>();
+        if (path != null && path.Count > 2)
+        {
+            // The local X axis follows the chord. Offset each pair of vertices
+            // along local Y so the shader's centerline follows the sampled path.
+            var vertices = new Vector3[(path.Count + 2) * 2];
+            var uv = new Vector2[vertices.Length];
+            var triangles = new int[(path.Count + 1) * 6];
+            Vector2 axis = stroke.normalized;
+            for (int i = 0; i < path.Count + 2; i++)
+            {
+                Vector2 p = path[Mathf.Clamp(i - 1, 0, path.Count - 1)] - mid;
+                float x = i == 0 ? -.5f : i == path.Count + 1 ? .5f :
+                    Vector2.Dot(p, axis) / (stroke.magnitude + width * 1.6f);
+                float y = Vector2.Dot(p, Vector2.Perpendicular(axis)) / width;
+                int v = i * 2;
+                vertices[v] = new Vector3(x, y - .5f);
+                vertices[v + 1] = new Vector3(x, y + .5f);
+                uv[v] = new Vector2(x + .5f, 0);
+                uv[v + 1] = new Vector2(x + .5f, 1);
+                if (i == 0) continue;
+                int j = (i - 1) * 6;
+                triangles[j] = v - 2;
+                triangles[j + 1] = v - 1;
+                triangles[j + 2] = v;
+                triangles[j + 3] = v;
+                triangles[j + 4] = v - 1;
+                triangles[j + 5] = v + 1;
+            }
+            ribbon = new Mesh { name = "Slash ribbon", vertices = vertices, uv = uv, triangles = triangles };
+            filter.sharedMesh = ribbon;
+        }
+        else filter.sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
         visual = go.AddComponent<MeshRenderer>();
         visual.sharedMaterial = material;
         visual.shadowCastingMode = ShadowCastingMode.Off;
@@ -93,6 +129,7 @@ public sealed class SwordWave
 
     public void Dispose()
     {
+        if (ribbon) UnityEngine.Object.Destroy(ribbon);
         if (visual) UnityEngine.Object.Destroy(visual.gameObject);
     }
 }

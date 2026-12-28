@@ -107,6 +107,10 @@ public sealed class PlayerTelekinesis : MonoBehaviour
             body.interpolation = RigidbodyInterpolation.Interpolate;
         }
         held = body;
+        if (!body.TryGetComponent<TelekineticObject>(out var affected))
+            affected = body.gameObject.AddComponent<TelekineticObject>();
+        affected.IsHeld = true;
+        if (body.TryGetComponent<SoldierAttack>(out var soldier)) soldier.SetHeld(true);
         hadGravity = body.useGravity;
         oldConstraints = body.constraints;
         body.useGravity = false;
@@ -166,6 +170,8 @@ public sealed class PlayerTelekinesis : MonoBehaviour
             Destroy(outline);
         }
         if (!held) return;
+        if (held.TryGetComponent<TelekineticObject>(out var affected)) affected.IsHeld = false;
+        if (held.TryGetComponent<SoldierAttack>(out var soldier)) soldier.SetHeld(false);
         held.useGravity = hadGravity;
         held.constraints = oldConstraints;
         held.linearVelocity = throwing ? ThrowVelocity(Time.unscaledTimeAsDouble) : Vector3.zero;

@@ -46,12 +46,16 @@ public sealed class CubeCut
     internal sealed class Hull
     {
         public readonly List<List<Vector3>> polygons = new();
+        // Partition faces close convex cells for clipping but aren't exposed surfaces.
+        readonly HashSet<List<Vector3>> internalFaces = new();
+        public bool IsInternal(List<Vector3> face) => internalFaces.Contains(face);
         public float Volume { get; private set; }
 
-        public void Add(List<Vector3> polygon)
+        public void Add(List<Vector3> polygon, bool hidden = false)
         {
             if (polygon.Count < 3) return;
             polygons.Add(polygon);
+            if (hidden) internalFaces.Add(polygon);
             // Signed tetrahedra in the original [-1,1] cube, normalized by its volume (8).
             for (int i = 2; i < polygon.Count; i++)
                 Volume += Vector3.Dot(polygon[0], Vector3.Cross(polygon[i-1], polygon[i])) / 48f;
@@ -64,6 +68,7 @@ public sealed class CubeCut
             var indices = new List<int>();
             foreach (var polygon in polygons)
             {
+                if (IsInternal(polygon)) continue;
                 int start = vertices.Count;
                 foreach (var p in polygon) vertices.Add(p * .5f);
                 for (int i = 2; i < polygon.Count; i++)
@@ -92,15 +97,30 @@ public sealed class CubeCut
         return hull;
     }
 
+    internal static Hull FromMesh(Mesh mesh)
+    {
+        var hull = new Hull();
+        var vertices = mesh.vertices;
+        var indices = mesh.triangles;
+        for (int i = 0; i < indices.Length; i += 3)
+        {
+            // Hull.Build scales coordinates back into mesh space by one half.
+            hull.Add(new List<Vector3>(3) {
+                vertices[indices[i]] * 2, vertices[indices[i + 1]] * 2, vertices[indices[i + 2]] * 2
+            });
+        }
+        return hull;
+    }
+
     bool Cut(Vector3 n, float offset, out Hull positive, out Hull negative, out List<Vector3> ring)
         => Clip(remaining, n, offset, out positive, out negative, out ring);
 
     internal static bool Clip(Hull remaining, Vector3 n, float offset, out Hull positive,
-        out Hull negative, out List<Vector3> ring)
+        out Hull negative, out List<Vector3> ring, bool partition = false, float halfHeight = 1f)
     {
         ring = null;
         positive = negative = null;
-        float extent = Mathf.Abs(n.x) + Mathf.Abs(n.y) + Mathf.Abs(n.z);
+        float extent = Mathf.Abs(n.x) + Mathf.Abs(n.y) * halfHeight + Mathf.Abs(n.z);
         if (Mathf.Abs(offset) >= extent - .001f) return false;
 
         positive = new Hull();
@@ -131,8 +151,8 @@ public sealed class CubeCut
                 }
                 if (!ring.Exists(p => p == cut)) ring.Add(cut);
             }
-            positive.Add(front);
-            negative.Add(back);
+            positive.Add(front, remaining.IsInternal(face));
+            negative.Add(back, remaining.IsInternal(face));
         }
         if (ring.Count < 3) return false;
 
@@ -143,9 +163,9 @@ public sealed class CubeCut
         Vector3 u = (ring[0] - center).normalized, v = Vector3.Cross(n, u);
         float Angle(Vector3 p) => Mathf.Atan2(Vector3.Dot(p-center, v), Vector3.Dot(p-center, u));
         ring.Sort((a,b) => Angle(a).CompareTo(Angle(b)));
-        negative.Add(new List<Vector3>(ring));
+        negative.Add(new List<Vector3>(ring), partition);
         ring.Reverse();
-        positive.Add(ring);
+        positive.Add(ring, partition);
 
         return Mathf.Min(positive.Volume, negative.Volume) > .00001f;
     }
