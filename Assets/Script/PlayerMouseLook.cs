@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+[DefaultExecutionOrder(100)]
 public sealed class PlayerMouseLook : MonoBehaviour
 {
     [SerializeField] private Transform view;
