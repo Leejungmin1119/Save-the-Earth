@@ -8,35 +8,102 @@ public sealed class SoldierAttack : MonoBehaviour
     [SerializeField, Min(0f)] float attackRange = 1.5f;
     [SerializeField, Min(1)] int attackDamage = 20;
     [SerializeField, Min(.01f)] float castTime = 1f;
+    [SerializeField, Min(0f)] float detectionRange = 20f;
+    [SerializeField, Min(0f)] float chaseSpeed = 3.5f;
 
+    Rigidbody body;
     Health health;
     Health player;
+    bool alerted;
+    bool moving;
+    TelekineticObject telekinesis;
     bool held;
     float hitAt;
 
     public bool IsCasting { get; private set; }
 
-    void Awake() => health = GetComponent<Health>();
+    void Awake()
+    {
+        body = GetComponent<Rigidbody>();
+        health = GetComponent<Health>();
+    }
 
     void Start()
     {
         var movement = FindAnyObjectByType<PlayerMovement>();
-        if (movement) player = movement.GetComponent<Health>();
+        if (!player && movement) player = movement.GetComponent<Health>();
     }
 
-    void OnEnable() => health.Damaged += Interrupt;
+    // Dispatched soldiers already know the offender, even beyond detectionRange.
+    public void Pursue(Health target)
+    {
+        player = target;
+        alerted = true;
+    }
+
+    void OnEnable()
+    {
+        health.Damaged += Interrupt;
+        SliceableBuilding.Sliced += DetectAttack;
+        DragSlashSkill.CivilianSlashed += DetectAttack;
+    }
 
     void OnDisable()
     {
         health.Damaged -= Interrupt;
+        SliceableBuilding.Sliced -= DetectAttack;
+        DragSlashSkill.CivilianSlashed -= DetectAttack;
+        StopChaseMovement();
+        alerted = false;
         Interrupt();
+    }
+
+    bool CanEngage => health.CurrentHealth > 0 && player && player.isActiveAndEnabled &&
+        player.CurrentHealth > 0;
+
+    void DetectAttack(Vector3 hit)
+    {
+        if (CanEngage && (hit - body.position).sqrMagnitude <= detectionRange * detectionRange)
+            alerted = true;
+    }
+
+    void FixedUpdate()
+    {
+        // A thrown soldier keeps its momentum until TelekineticObject expires at rest.
+        if (!alerted || held || telekinesis || body.isKinematic) return;
+        if (!CanEngage)
+        {
+            StopChaseMovement();
+            return;
+        }
+
+        Vector3 offset = player.transform.position - body.position;
+        var facing = new Vector3(offset.x, 0, offset.z);
+        if (facing.sqrMagnitude > .001f)
+            body.MoveRotation(Quaternion.LookRotation(facing));
+        if (offset.sqrMagnitude <= attackRange * attackRange)
+        {
+            StopChaseMovement();
+            return;
+        }
+        offset.y = 0f;
+        Vector3 velocity = Vector3.ClampMagnitude(offset / Time.fixedDeltaTime, chaseSpeed);
+        velocity.y = body.linearVelocity.y;
+        body.linearVelocity = velocity;
+        moving = true;
+    }
+
+    void StopChaseMovement()
+    {
+        if (!moving) return;
+        moving = false;
+        if (body && !body.isKinematic) body.linearVelocity = Vector3.up * body.linearVelocity.y;
     }
 
     // Resolve after the player's movement and telekinesis input for this frame.
     void LateUpdate()
     {
-        if (held || health.CurrentHealth == 0 || !player || !player.isActiveAndEnabled ||
-            player.CurrentHealth == 0 ||
+        if (held || !CanEngage ||
             (player.transform.position - transform.position).sqrMagnitude > attackRange * attackRange)
         {
             Interrupt();
@@ -57,7 +124,12 @@ public sealed class SoldierAttack : MonoBehaviour
     public void SetHeld(bool value)
     {
         held = value;
-        if (held) Interrupt();
+        if (held)
+        {
+            moving = false;
+            telekinesis = GetComponent<TelekineticObject>();
+            Interrupt();
+        }
     }
 
     public void Interrupt() => IsCasting = false;

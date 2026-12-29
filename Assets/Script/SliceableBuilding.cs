@@ -2,8 +2,11 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider))]
-public sealed class SliceableBuilding : MonoBehaviour
+[Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+public sealed partial class SliceableBuilding : MonoBehaviour
 {
+    internal static event System.Action<Vector3> Sliced;
+
     CubeCut.Hull hull = CubeCut.InitialHull();
     Mesh remnant;
     List<CubeCut.Hull> cells;
@@ -17,6 +20,7 @@ public sealed class SliceableBuilding : MonoBehaviour
         cells = kept;
         hull = Combine(kept);
         Drop(top, direction, camera.transform.position);
+        Sliced?.Invoke(contactPoint);
         return true;
     }
 
@@ -120,6 +124,7 @@ public sealed class SliceableBuilding : MonoBehaviour
     {
         if (!TakeTop(plane, camera, from, to, out var top, out var direction, out contactPoint)) return false;
         Drop(top, direction, camera.transform.position);
+        Sliced?.Invoke(contactPoint);
         return true;
     }
 

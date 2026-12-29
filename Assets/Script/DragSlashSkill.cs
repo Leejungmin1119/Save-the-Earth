@@ -6,8 +6,11 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 [RequireComponent(typeof(PlayerMouseLook))]
-public sealed class DragSlashSkill : MonoBehaviour
+[Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+public sealed partial class DragSlashSkill : MonoBehaviour
 {
+    internal static event System.Action<Vector3> CivilianSlashed;
+
     [SerializeField] Camera view;
     [SerializeField] Text countdown;
     [SerializeField] RectTransform timeGauge;
@@ -210,6 +213,8 @@ public sealed class DragSlashSkill : MonoBehaviour
         {
             if (!npc.isActiveAndEnabled || !npc.Slash(view, stroke, damage, out var point))
                 continue;
+            if (!npc.TryGetComponent<SoldierAttack>(out _))
+                CivilianSlashed?.Invoke(point);
             hit = true;
             effects.Impact(point, true, false);
         }

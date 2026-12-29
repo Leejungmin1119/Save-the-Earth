@@ -173,6 +173,8 @@ MonoBehaviour:
   attackRange: 1.5
   attackDamage: 20
   castTime: 1
+  detectionRange: 20
+  chaseSpeed: 3.5
 --- !u!114 &7014804219092442728
 MonoBehaviour:
   m_ObjectHideFlags: 0

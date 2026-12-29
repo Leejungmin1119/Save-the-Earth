@@ -30,6 +30,7 @@ public sealed class PlayerTelekinesis : MonoBehaviour
 
     PlayerMouseLook look;
     Rigidbody held;
+    public bool IsHolding => held;
     Material outlineMaterial;
     GameObject outline;
     readonly Queue<(double time, Vector2 position)> samples = new();
@@ -123,6 +124,8 @@ public sealed class PlayerTelekinesis : MonoBehaviour
 
         outline = new GameObject("Telekinesis Outline");
         outline.transform.SetParent(target.transform, false);
+        if (target.TryGetComponent<NpcDamage>(out var npc) && npc.Appearance)
+            filter = npc.Appearance;
         outline.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
         var visual = outline.AddComponent<MeshRenderer>();
         visual.shadowCastingMode = ShadowCastingMode.Off;
@@ -175,6 +178,8 @@ public sealed class PlayerTelekinesis : MonoBehaviour
         held.useGravity = hadGravity;
         held.constraints = oldConstraints;
         held.linearVelocity = throwing ? ThrowVelocity(Time.unscaledTimeAsDouble) : Vector3.zero;
+        if (affected)
+            affected.SetThrower(held.linearVelocity.sqrMagnitude > 0f ? GetComponent<WantedLevel>() : null);
         held = null;
     }
 

@@ -15,6 +15,8 @@ public sealed class NpcDamage : MonoBehaviour
     float peak;
     List<CubeCut.Hull> parts;
     Mesh remainingMesh;
+    public MeshFilter Appearance { get; private set; }
+    Mesh remainingAppearance;
     int slashDamage;
 
     void Awake()
@@ -23,6 +25,8 @@ public sealed class NpcDamage : MonoBehaviour
         capsule = GetComponent<CapsuleCollider>();
         body = GetComponent<Rigidbody>();
         numbers = FindAnyObjectByType<DamageNumbers>();
+        var model = transform.Find("Character Model");
+        if (model) Appearance = model.GetComponent<MeshFilter>();
     }
 
     void OnEnable()
@@ -66,10 +70,18 @@ public sealed class NpcDamage : MonoBehaviour
 
         parts = kept;
         var bottom = SliceableBuilding.Combine(kept).Build();
-        var upper = SpawnPiece(top.Build(), direction);
+        // Keep the original physics hulls. Only split the visible clothing and body for rendering.
+        Mesh above = null, below = null;
+        if (Appearance)
+        {
+            var normal = transform.localToWorldMatrix.transpose.MultiplyVector(direction).normalized;
+            var plane = new Plane(normal, transform.InverseTransformPoint(point));
+            CharacterCut.Split(Appearance.sharedMesh, plane, out above, out below);
+        }
+        var upper = SpawnPiece(top.Build(), direction, above);
         if (health.CurrentHealth <= damage)
         {
-            var lower = SpawnPiece(bottom, -direction);
+            var lower = SpawnPiece(bottom, -direction, below);
             Physics.IgnoreCollision(upper, lower);
         }
         else
@@ -77,6 +89,11 @@ public sealed class NpcDamage : MonoBehaviour
             if (remainingMesh) Destroy(remainingMesh);
             remainingMesh = bottom;
             filter.sharedMesh = remainingMesh;
+            if (Appearance)
+            {
+                if (remainingAppearance) Destroy(remainingAppearance);
+                Appearance.sharedMesh = remainingAppearance = below;
+            }
             Physics.IgnoreCollision(upper, capsule);
         }
 
@@ -86,12 +103,13 @@ public sealed class NpcDamage : MonoBehaviour
         if (health.CurrentHealth == 0)
         {
             capsule.enabled = false;
+            if (Appearance) Appearance.gameObject.SetActive(false);
             GetComponent<MeshRenderer>().enabled = false;
         }
         return true;
     }
 
-    MeshCollider SpawnPiece(Mesh mesh, Vector3 direction)
+    MeshCollider SpawnPiece(Mesh mesh, Vector3 direction, Mesh appearance)
     {
         var piece = new GameObject("Capsule fragment");
         piece.transform.SetPositionAndRotation(transform.position, transform.rotation);
@@ -101,8 +119,10 @@ public sealed class NpcDamage : MonoBehaviour
         collider.convex = true;
         var proxy = CollisionMesh(mesh);
         collider.sharedMesh = proxy;
-        piece.AddComponent<MeshFilter>().sharedMesh = mesh;
-        piece.AddComponent<MeshRenderer>().sharedMaterial = GetComponent<MeshRenderer>().sharedMaterial;
+        piece.AddComponent<MeshFilter>().sharedMesh = appearance ? appearance : mesh;
+        piece.AddComponent<MeshRenderer>().sharedMaterial = appearance
+            ? Appearance.GetComponent<MeshRenderer>().sharedMaterial : GetComponent<MeshRenderer>().sharedMaterial;
+        if (appearance) Destroy(appearance, 5f);
         var fragment = piece.AddComponent<Rigidbody>();
         fragment.linearVelocity = body.linearVelocity + direction * 2f;
         fragment.angularVelocity = Vector3.Cross(direction, Vector3.forward) * 2f;
@@ -152,5 +172,6 @@ public sealed class NpcDamage : MonoBehaviour
     void OnDestroy()
     {
         if (remainingMesh) Destroy(remainingMesh);
+        if (remainingAppearance) Destroy(remainingAppearance);
     }
 }
