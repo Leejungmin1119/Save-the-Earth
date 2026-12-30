@@ -34,7 +34,7 @@ Shader "Stage/BlackHole"
                 float r = length(p);
                 float a = atan2(p.y, p.x + .00001);
                 float edge = max(.006, fwidth(r));
-                float time = _Time.y;
+                float time = _Phase * 1.25;
                 float pulse = sin(4*a + r*13 + 5*time);
                 float stream = pow(saturate(.5 + .5*cos(7*a + r*22 + time*9 + pulse)), 4);
                 float halo = exp(-4.6*abs(r-1));
@@ -47,9 +47,11 @@ Shader "Stage/BlackHole"
                 if (_Flash > 0)
                 {
                     float ring = exp(-abs(r-1)*19);
-                    float hot = saturate(1-4*_Flash);
-                    color = lerp(violet,float3(1,.96,1),saturate(hot*2+ring));
-                    alpha = saturate(hot*disk + ring + halo*.6)*(1-_Flash);
+                    float hot = exp(-_Flash*12);
+                    float rays = pow(saturate(.5+.5*cos(a*37+sin(a*13)*3)), 8);
+                    float flare = rays * exp(-r*1.7) * 3;
+                    color = lerp(violet,float3(1.4,1.22,1.6),saturate(hot*2+ring+flare));
+                    alpha = saturate(hot*disk + ring + halo*.6 + flare)*(1-smoothstep(.05,.65,_Flash));
                 }
                 return half4(color, alpha * (1-smoothstep(1.7,1.99,r)));
             }

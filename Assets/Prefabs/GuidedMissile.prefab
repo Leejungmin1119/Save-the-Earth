@@ -233,8 +233,8 @@ MonoBehaviour:
   acceleration: 40
   turnRate: 90
   lifetime: 8
-  directDamage: 100
-  splashDamage: 80
+  directDamage: 150
+  splashDamage: 100
   blastRadius: 5
 --- !u!1 &3815993829629092935
 GameObject:

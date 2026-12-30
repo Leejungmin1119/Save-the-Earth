@@ -16,9 +16,7 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     [SerializeField] RectTransform timeGauge;
     [SerializeField] RectTransform timeFill;
     [SerializeField] Text cancelReason;
-    [SerializeField] Outline slotBorder;
-    [SerializeField] RectTransform cooldownShade;
-    [SerializeField] Image keyBadge;
+    [SerializeField] SkillSlot slot;
     [SerializeField, Min(1)] int damage = 50;
     [SerializeField, Min(.1f)] float duration = 5f;
     [SerializeField, Min(.01f)] float colorReturnTime = .6f;
@@ -33,7 +31,6 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     readonly List<SwordWave> waves = new();
     readonly List<Vector2> path = new(128);
     readonly List<Vector2> stroke = new(64);
-    Color readyBorder, keyColor;
     Font messageFont;
     float hideReasonAt;
     PlayerMouseLook look;
@@ -55,8 +52,6 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     {
         look = GetComponent<PlayerMouseLook>();
         progression = GetComponent<PlayerProgression>();
-        readyBorder = slotBorder.effectColor;
-        keyColor = keyBadge.color;
         messageFont = Font.CreateDynamicFontFromOSFont(
             new[] { "Malgun Gothic Bold", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 24);
         cancelReason.font = messageFont;
@@ -77,15 +72,12 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     {
         float now = Time.unscaledTime;
         var keyboard = Keyboard.current;
-        bool keyHeld = keyboard != null && (keyboard.digit1Key.isPressed || keyboard.numpad1Key.isPressed);
-        keyBadge.color = keyHeld ? new Color32(255, 203, 104, 255) : keyColor;
         if (cancelReason.enabled && now >= hideReasonAt) cancelReason.enabled = false;
         if (!active && now >= readyAt && Application.isFocused && keyboard != null &&
             (keyboard.digit1Key.wasPressedThisFrame || keyboard.numpad1Key.wasPressedThisFrame))
         {
             active = true;
             cancelReason.enabled = false;
-            slotBorder.effectColor = new Color32(49, 53, 62, 255);
             endsAt = now + duration;
             previousScale = Time.timeScale;
             previousFixedStep = Time.fixedDeltaTime;
@@ -114,7 +106,7 @@ public sealed partial class DragSlashSkill : MonoBehaviour
         if (active || now < readyAt || displayed != 0)
         {
             float dark = active ? 1f : Mathf.Clamp01((readyAt - now) / Mathf.Max(.001f, cooldown));
-            cooldownShade.anchorMax = new Vector2(1, dark);
+            slot.SetCooldown(dark);
         }
         if (!active && monochrome.weight > 0)
             monochrome.weight = Mathf.SmoothStep(1, 0, (now - endsAt) / colorReturnTime);
@@ -290,8 +282,7 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     void ShowReady()
     {
         countdown.text = "";
-        slotBorder.effectColor = readyBorder;
-        cooldownShade.anchorMax = Vector2.right;
+        slot.SetCooldown(0);
         cancelReason.enabled = false;
     }
 

@@ -6,8 +6,8 @@ public sealed class GuidedMissile : MonoBehaviour
     [SerializeField, Min(.1f)] float acceleration = 40f;
     [SerializeField, Min(1)] float turnRate = 90f;
     [SerializeField, Min(.1f)] float lifetime = 8f;
-    [SerializeField, Min(1)] int directDamage = 100;
-    [SerializeField, Min(0)] int splashDamage = 80;
+    [SerializeField, Min(1)] int directDamage = 150;
+    [SerializeField, Min(0)] int splashDamage = 100;
     [SerializeField, Min(0)] float blastRadius = 5f;
 
     Health player;

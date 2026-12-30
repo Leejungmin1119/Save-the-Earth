@@ -1374,6 +1374,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PoliceHelicopter
   altitude: 10
+  spawnDistance: 200
   horizontalDistance: 12
   speed: 20
   velocityResponse: 1.6
@@ -1382,12 +1383,14 @@ MonoBehaviour:
   gun: {fileID: 7105174295092268704}
   muzzle: {fileID: 664859474179651476}
   tracer: {fileID: 1174777466545673125}
+  attackRange: 40
   magazineSize: 50
-  damage: 8
+  damage: 6
   shotInterval: 0.05
   reloadTime: 8
   minSpreadMultiplier: 3.5
   maxSpreadMultiplier: 5
+  extraSpreadMeters: 5
 --- !u!1 &7326566777948745211
 GameObject:
   m_ObjectHideFlags: 0

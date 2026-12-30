@@ -5,6 +5,7 @@ using UnityEngine.UI;
 public sealed class PlayerHealthText : MonoBehaviour
 {
     [SerializeField] Health player;
+    [SerializeField] ArcaneGauge gauge;
     Text label;
 
     void Start()
@@ -14,7 +15,11 @@ public sealed class PlayerHealthText : MonoBehaviour
         Refresh();
     }
 
-    void Refresh() => label.text = $"HP : {player.CurrentHealth}";
+    void Refresh()
+    {
+        label.text = player.CurrentHealth.ToString();
+        gauge.ShowHealth(player.CurrentHealth, player.MaxHealth);
+    }
 
     void OnDestroy()
     {

@@ -15,6 +15,8 @@ public sealed class SkillAimPreview : MonoBehaviour
     PlayerMouseLook look;
     Health health;
     Transform marker;
+    MeshFilter markerMesh;
+    Mesh quad, sphere;
     Material material;
     int consumedFrame = -1;
 
@@ -29,7 +31,9 @@ public sealed class SkillAimPreview : MonoBehaviour
         health = GetComponent<Health>();
         marker = new GameObject("Skill Range Preview").transform;
         marker.gameObject.SetActive(false);
-        marker.gameObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+        markerMesh = marker.gameObject.AddComponent<MeshFilter>();
+        quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+        sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
         var renderer = marker.gameObject.AddComponent<MeshRenderer>();
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
@@ -64,6 +68,7 @@ public sealed class SkillAimPreview : MonoBehaviour
         if (selected == Selection.None) return;
 
         bool clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        markerMesh.sharedMesh = selected == Selection.BlackHole ? sphere : quad;
         if (selected == Selection.Teleport)
         {
             if (!teleport.CanCast)
@@ -102,13 +107,23 @@ public sealed class SkillAimPreview : MonoBehaviour
             return;
         }
 
-        // Project onto the floor when possible. Keep a visible disc for midair targets.
+        if (!magic)
+        {
+            marker.position = point;
+            marker.rotation = Quaternion.identity;
+            marker.localScale = Vector3.one * (radius / sphere.bounds.extents.x);
+            material.SetFloat("_Magic", -1);
+            marker.gameObject.SetActive(true);
+            return;
+        }
+
+        // Only the meteor warning follows the floor below its aim point.
         bool ground = Physics.Raycast(point + Vector3.up * .1f, Vector3.down, out var hit,
             radius + .1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         marker.position = ground ? hit.point + Vector3.up * .035f : point;
         marker.rotation = ground ? Quaternion.Euler(90, 0, 0) : Camera.main.transform.rotation;
         marker.localScale = Vector3.one * (radius * 2.08f);
-        material.SetFloat("_Magic", magic ? 1 : 0);
+        material.SetFloat("_Magic", 1);
         marker.gameObject.SetActive(true);
     }
 

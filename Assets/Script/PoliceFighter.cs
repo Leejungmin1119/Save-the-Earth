@@ -19,16 +19,20 @@ public sealed class PoliceFighter : MonoBehaviour
     Phase phase;
     Rigidbody body;
     Health player;
+    BlackHoleSkill gravity;
     Vector3 course;
     float bank;
+    float flightHeight;
 
     public void BeginPass(Health owner, Vector3 direction)
     {
         player = owner;
+        gravity = owner.GetComponent<BlackHoleSkill>();
         body = GetComponent<Rigidbody>();
         course = direction.normalized;
         float horizontal = Mathf.Sqrt(Mathf.Max(1, spawnDistance * spawnDistance - altitude * altitude));
         body.position = player.transform.position + Vector3.up * altitude - course * horizontal;
+        flightHeight = body.position.y;
         body.rotation = Quaternion.LookRotation(course);
     }
 
@@ -40,6 +44,8 @@ public sealed class PoliceFighter : MonoBehaviour
             return;
         }
 
+        if (TryGetComponent<TelekineticObject>(out var tk) && tk.IsHeld) return;
+        if (gravity && gravity.IsCaptured(body)) return;
         float dt = Time.fixedDeltaTime;
         float step = speed * dt;
         Vector3 offset = player.transform.position - body.position;
@@ -57,6 +63,7 @@ public sealed class PoliceFighter : MonoBehaviour
                 phase = Phase.FlyPast;
             }
         }
+        if (tk && tk.InFlight) return;
         // Keep the attack heading until the player is behind the aircraft.
         if (phase == Phase.FlyPast && Vector3.Dot(course, flat) < 0 && offset.magnitude >= turnDistance)
             phase = Phase.Turn;
@@ -78,6 +85,8 @@ public sealed class PoliceFighter : MonoBehaviour
         }
         bank = Mathf.MoveTowards(bank, desiredBank, rollSpeed * dt);
         body.MoveRotation(Quaternion.LookRotation(course) * Quaternion.Euler(0, 0, bank));
-        body.MovePosition(body.position + course * step);
+        var next = body.position + course * step;
+        next.y = Mathf.MoveTowards(next.y, flightHeight, step);
+        body.MovePosition(next);
     }
 }

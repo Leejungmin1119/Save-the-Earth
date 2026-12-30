@@ -1,6 +1,11 @@
 Shader "Game/SkillAimPreview"
 {
-    Properties { _Magic ("Magic Circle", Float) = 0 }
+    Properties
+    {
+        _Magic ("Magic Circle", Float) = 0
+        _Charge ("Gravity charge", Range(0,1)) = 0
+        _Burst ("Shockwave", Range(0,1)) = 0
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent+10" "RenderType"="Transparent" }
@@ -15,13 +20,22 @@ Shader "Game/SkillAimPreview"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _Magic;
+                float _Charge, _Burst;
             CBUFFER_END
-            struct Varyings { float4 position : SV_POSITION; float2 p : TEXCOORD0; };
+            struct Varyings
+            {
+                float4 position : SV_POSITION;
+                float2 p : TEXCOORD0;
+                float3 radial : TEXCOORD1;
+                float3 eye : TEXCOORD2;
+            };
             Varyings Vert(float3 position : POSITION, float2 uv : TEXCOORD0)
             {
                 Varyings o;
                 o.position = TransformObjectToHClip(position);
                 o.p = (uv * 2 - 1) * 1.04;
+                o.radial = position;
+                o.eye = GetWorldSpaceViewDir(TransformObjectToWorld(position));
                 return o;
             }
 
@@ -33,6 +47,33 @@ Shader "Game/SkillAimPreview"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                if (_Magic < -.5)
+                {
+                    float3 n = normalize(i.radial);
+                    float edge = pow(1 - saturate(abs(dot(n, normalize(i.eye)))), 4);
+                    float angle = atan2(n.z, n.x + .00001) + _Time.y * .8;
+                    float latitude = stroke(n.y, .006);
+                    float meridian = stroke(sin(2 * angle), .012);
+                    if (_Magic < -1.5)
+                    {
+                        float arc = atan2(n.z, n.x + .00001) + _Charge * 1.6;
+                        float swirl = pow(saturate(.5 + .5 * cos(4 * arc + n.y * 9)), 10);
+                        if (_Burst > 0)
+                        {
+                            float spark = pow(saturate(.5 + .5 * cos(38 * arc + n.y * 24)), 12);
+                            float shine = edge + swirl * .24 + spark * .32;
+                            float3 light = lerp(float3(.46,.12,1),float3(1.3,1.1,1.6),saturate(shine + .6 - _Burst));
+                            return half4(light, saturate(.055 + shine) * (1 - smoothstep(.25,1,_Burst)));
+                        }
+                        float density = _Charge * _Charge;
+                        float3 field = lerp(float3(.38,.17,.95),float3(.065,.003,.18),density);
+                        field += float3(.65,.42,1) * (edge + swirl * .55);
+                        return half4(field, saturate(.025 + density * .47 + (.18 + .55 * _Charge) * (edge + swirl)));
+                    }
+                    float lines = max(latitude, meridian) * .65;
+                    float3 color = lerp(float3(.29,.09,.86), float3(.75,.93,1), saturate(edge + lines));
+                    return half4(color, saturate(.035 + edge * .68 + lines));
+                }
                 float r = length(i.p);
                 float lines = stroke(r - .99, .009);
                 float glow = exp2(-50 * abs(r - .99));

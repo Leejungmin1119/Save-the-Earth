@@ -230,6 +230,7 @@ public sealed class CombatEffects
         mesh.SetColors(colors);
         mesh.SetUVs(0,uv);
         mesh.SetTriangles(triangles,0);
+        
     }
 
     public void Dispose()

@@ -5,11 +5,11 @@ using UnityEngine.UI;
 public sealed class TeleportSkill : MonoBehaviour
 {
     [SerializeField] Camera view;
-    [SerializeField, Min(.1f)] float maxDistance = 10f;
+    [SerializeField, Min(.1f)] float maxDistance = 15f;
     [SerializeField, Min(.1f)] float cooldown = 3f;
     [SerializeField, Min(.1f)] float markerRadius = .85f;
     [SerializeField] Text countdown;
-    [SerializeField] RectTransform shade;
+    [SerializeField] SkillSlot slot;
 
     CharacterController capsule;
     PlayerMovement movement;
@@ -36,7 +36,7 @@ public sealed class TeleportSkill : MonoBehaviour
         float remaining = Mathf.Max(0, readyAt - Time.time);
         int seconds = Mathf.CeilToInt(remaining);
         if (seconds == 0 && displayed == 0) return;
-        shade.anchorMax = new Vector2(1, Mathf.Clamp01(remaining / cooldown));
+        slot.SetCooldown(remaining / cooldown);
         if (seconds == displayed) return;
         countdown.text = seconds == 0 ? "" : seconds.ToString();
         displayed = seconds;

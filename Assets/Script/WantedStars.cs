@@ -5,10 +5,21 @@ using UnityEngine.UI;
 public sealed class WantedStars : Graphic
 {
     int level;
+    const float FlashDuration = .45f;
+    float flash;
 
     public void SetLevel(int value)
     {
+        if (level == value) return;
+        flash = value > level ? FlashDuration : 0;
         level = value;
+        SetVerticesDirty();
+    }
+
+    void Update()
+    {
+        if (flash <= 0) return;
+        flash = Mathf.Max(0, flash - Time.unscaledDeltaTime);
         SetVerticesDirty();
     }
 
@@ -21,10 +32,13 @@ public sealed class WantedStars : Graphic
         for (int i = 0; i < WantedLevel.MaxStars; i++)
         {
             Vector2 center = new(rect.xMin + (i + .5f) * step, rect.center.y);
-            Star(vh, center, radius, new Color32(19, 22, 31, 235));
-            Star(vh, center, radius * .83f, i < level
-                ? new Color32(255, 202, 60, 255) : new Color32(169, 179, 193, 255));
-            if (i >= level) Star(vh, center, radius * .57f, new Color32(40, 45, 58, 255));
+            bool active = i >= WantedLevel.MaxStars - level;
+            float pulse = i == WantedLevel.MaxStars - level
+                ? Mathf.Sin(Mathf.PI * flash / FlashDuration) : 0;
+            Star(vh, center, radius, Color32.Lerp(new Color32(5, 5, 8, 255),
+                new Color32(245, 249, 255, 255), pulse));
+            if (active) Star(vh, center, radius * .83f, Color.white);
+            else Star(vh, center, radius * .83f, new Color32(54, 58, 65, 185));
         }
     }
 

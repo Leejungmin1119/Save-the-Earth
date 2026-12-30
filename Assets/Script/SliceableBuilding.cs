@@ -2,13 +2,41 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider))]
+[RequireComponent(typeof(Health))]
 [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
 public sealed partial class SliceableBuilding : MonoBehaviour
 {
     internal static event System.Action<Vector3> Sliced;
     public enum Size { Small, Medium, Large }
     [SerializeField] Size size = Size.Small;
+    public Size BuildingSize => size;
     bool rewarded;
+    Health health;
+
+    public Rigidbody MakeDynamic()
+    {
+        if (TryGetComponent<Rigidbody>(out var body)) return body;
+        GetComponent<MeshCollider>().convex = true;
+        body = gameObject.AddComponent<Rigidbody>();
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+        return body;
+    }
+
+    void Awake()
+    {
+        if (!TryGetComponent(out health)) health = gameObject.AddComponent<Health>();
+    }
+
+    void OnEnable() => health.Damaged += OnDamaged;
+    void OnDisable() => health.Damaged -= OnDamaged;
+
+    void OnDamaged()
+    {
+        var numbers = FindAnyObjectByType<DamageNumbers>();
+        if (numbers) numbers.Show(GetComponent<Collider>(), health.LastDamage);
+        if (health.CurrentHealth == 0) Destroy(gameObject);
+    }
 
     CubeCut.Hull hull = CubeCut.InitialHull();
     Mesh remnant;

@@ -22,6 +22,7 @@ public sealed class PoliceTank : MonoBehaviour
 
     Rigidbody body;
     Health player;
+    BlackHoleSkill gravity;
     CharacterController target;
     bool stationed;
     float resumeAt = -1f;
@@ -30,6 +31,7 @@ public sealed class PoliceTank : MonoBehaviour
     public void Pursue(Health owner)
     {
         player = owner;
+        gravity = owner.GetComponent<BlackHoleSkill>();
         target = owner.GetComponent<CharacterController>();
         body = GetComponent<Rigidbody>();
     }
@@ -42,6 +44,8 @@ public sealed class PoliceTank : MonoBehaviour
             return;
         }
 
+        if (TryGetComponent<TelekineticObject>(out var tk) && tk.IsHeld) return;
+        if (gravity && gravity.IsCaptured(body)) return;
         Vector3 offset = target.bounds.center - body.position;
         offset.y = 0;
         float distance = offset.magnitude;
@@ -61,7 +65,7 @@ public sealed class PoliceTank : MonoBehaviour
             1f - Mathf.Exp(-velocityResponse * Time.fixedDeltaTime));
         bool stopped = velocity.x * velocity.x + velocity.z * velocity.z < .01f;
         if (stationed && stopped) velocity = Vector3.up * velocity.y;
-        body.linearVelocity = velocity;
+        if (!tk || !tk.InFlight) body.linearVelocity = velocity;
         if (!stationed && distance > .01f) body.MoveRotation(Quaternion.LookRotation(offset));
         if (distance > .01f) turret.rotation = Quaternion.LookRotation(offset);
         gun.rotation = Quaternion.LookRotation(target.bounds.center - gun.position);

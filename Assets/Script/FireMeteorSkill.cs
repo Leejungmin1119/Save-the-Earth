@@ -8,9 +8,13 @@ using UnityEngine.UI;
 public sealed class FireMeteorSkill : MonoBehaviour
 {
     [Header("Impact")]
-    [SerializeField, Min(1)] int damage = 150;
+    [SerializeField, InspectorName("Rank 1 Damage"), Min(1)] int damage = 200;
+    [SerializeField, Min(1)] int rank2Damage = 300;
+    [SerializeField, Min(1)] int rank3Damage = 300;
     [SerializeField, Min(.1f)] float blastRadius = 4f;
-    [SerializeField, Min(.1f)] float cooldown = 15f;
+    [SerializeField, InspectorName("Rank 1 Cooldown"), Min(.1f)] float cooldown = 15f;
+    [SerializeField, Min(.1f)] float rank2Cooldown = 15f;
+    [SerializeField, Min(.1f)] float rank3Cooldown = 10f;
     [SerializeField, Min(1)] float aimDistance = 30f;
     [SerializeField, Min(1)] float emptyDistance = 12f;
     [Header("Flight")]
@@ -20,7 +24,7 @@ public sealed class FireMeteorSkill : MonoBehaviour
     [Header("Presentation")]
     [SerializeField] Camera view;
     [SerializeField] Text countdown;
-    [SerializeField] RectTransform shade;
+    [SerializeField] SkillSlot slot;
     [SerializeField] Material rockMaterial, fireMaterial;
     [SerializeField] AudioClip fallClip, impactClip;
     [SerializeField, Range(0, 1)] float volume = .65f;
@@ -31,6 +35,7 @@ public sealed class FireMeteorSkill : MonoBehaviour
     WantedLevel wanted;
     PlayerProgression progression;
     int castDamage;
+    float castCooldown = 1f;
     public bool CanCast => isActiveAndEnabled && !falling && Time.time >= readyAt &&
         (!progression || progression.Rank(3) > 0);
     public float Radius => blastRadius;
@@ -93,7 +98,7 @@ public sealed class FireMeteorSkill : MonoBehaviour
         float now = Time.time;
 
         float remaining = Mathf.Max(0, readyAt - now);
-        shade.anchorMax = new Vector2(1, Mathf.Clamp01(remaining / cooldown));
+        slot.SetCooldown(remaining / castCooldown);
         int seconds = Mathf.CeilToInt(remaining);
         if (shown != seconds)
         {
@@ -141,11 +146,14 @@ public sealed class FireMeteorSkill : MonoBehaviour
         if (!CanCast || player.CurrentHealth <= 0) return;
         float now = Time.time;
         target = point;
-        castDamage = progression ? Mathf.RoundToInt(damage * progression.Multiplier(3)) : damage;
+        int rank = progression ? progression.Rank(3) : 1;
+        castDamage = rank switch { 3 => rank3Damage, 2 => rank2Damage, _ => damage };
+        castCooldown = rank switch { 3 => rank3Cooldown, 2 => rank2Cooldown, _ => cooldown };
+        castCooldown = Mathf.Max(castCooldown, fallTime);
         // Shorten close-range drops so the meteor spends time inside the camera's field of view.
         height = Mathf.Min(fallHeight, Mathf.Max(rockRadius * 3, Vector3.Distance(view.transform.position, target) * .94f));
         started = now;
-        readyAt = now + Mathf.Max(cooldown, fallTime);
+        readyAt = now + castCooldown;
         falling = true;
         root.position = target;
         root.gameObject.SetActive(true);

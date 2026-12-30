@@ -24,10 +24,9 @@ public sealed class PlayerProgression : MonoBehaviour
     [SerializeField] int[] starDeadlines = { 30, 60, 120, 210, 300 };
     [Header("HUD")]
     [SerializeField] Text scoreLabel;
-    [SerializeField] Text levelLabel, xpLabel;
-    [SerializeField] RectTransform xpFill;
-    [SerializeField] Text[] skillLabels;
-    [SerializeField] GameObject[] shades;
+    [SerializeField] Text levelLabel;
+    [SerializeField] ArcaneGauge xpGauge;
+    [SerializeField] SkillSlot[] slots;
 
     public int Level { get; private set; } = 1;
     public int Experience { get; private set; }
@@ -41,7 +40,7 @@ public sealed class PlayerProgression : MonoBehaviour
     // Slot order: Shift, slash, black hole, meteor, ultimate.
     static readonly int[][] Unlocks =
     {
-        new[] { 2 }, new[] { 1, 4, 8 }, new[] { 3, 6, 9 }, new[] { 5, 7, 10 }, new[] { 10 }
+        new[] { 3 }, new[] { 1, 4, 8 }, new[] { 3, 6, 9 }, new[] { 5, 7, 10 }, new[] { 10 }
     };
 
     public int Rank(int slot)
@@ -82,7 +81,10 @@ public sealed class PlayerProgression : MonoBehaviour
         RefreshScore();
     }
 
-    void RefreshScore() => scoreLabel.text = $"P{TotalScore:D8}";
+    void RefreshScore()
+    {
+        scoreLabel.text = TotalScore.ToString("D8");
+    }
 
     public void RewardDefeat(NpcDamage victim)
     {
@@ -127,17 +129,12 @@ public sealed class PlayerProgression : MonoBehaviour
 
     void Refresh()
     {
-        levelLabel.text = $"Lv. {Level}";
+        levelLabel.text = Level.ToString();
         bool max = Level == MaxLevel;
-        xpLabel.text = max ? "MAX" : $"XP  {Experience} / {Required}";
-        xpFill.anchorMax = new Vector2(max ? 1 : (float)Experience / Required, 1);
+        xpGauge.ShowExperience(Level, max ? 1 : (float)Experience / Required);
         for (int i = 0; i < Unlocks.Length; i++)
         {
-            int rank = Rank(i);
-            shades[i].SetActive(rank == 0);
-            skillLabels[i].text = rank == 0 ? $"Lv. {Unlocks[i][0]}" : $"Lv. {rank}";
-            skillLabels[i].color = rank == 0 ? new Color32(188, 199, 215, 255)
-                : new Color32(255, 210, 94, 255);
+            slots[i].SetRank(Rank(i), Unlocks[i].Length, Unlocks[i][0]);
         }
     }
 }
