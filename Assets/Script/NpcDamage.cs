@@ -11,6 +11,8 @@ public sealed class NpcDamage : MonoBehaviour
     Health health;
     CapsuleCollider capsule;
     Rigidbody body;
+    bool aircraft;
+    Collider[] flightContacts;
     DamageNumbers numbers;
     float peak;
     List<CubeCut.Hull> parts;
@@ -24,6 +26,7 @@ public sealed class NpcDamage : MonoBehaviour
         health = GetComponent<Health>();
         capsule = GetComponent<CapsuleCollider>();
         body = GetComponent<Rigidbody>();
+        aircraft = TryGetComponent<PoliceHelicopter>(out _) || TryGetComponent<PoliceFighter>(out _);
         numbers = FindAnyObjectByType<DamageNumbers>();
         var model = transform.Find("Character Model");
         if (model) Appearance = model.GetComponent<MeshFilter>();
@@ -39,12 +42,44 @@ public sealed class NpcDamage : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (aircraft && body.isKinematic) CheckFlightContacts();
         // When carried down deliberately, the fall starts at the release height.
         peak = body.useGravity ? Mathf.Max(peak, body.position.y) : body.position.y;
     }
 
+    // Kinematic fighters receive no collision callbacks against static scenery or each other.
+    void CheckFlightContacts()
+    {
+        var scale = transform.lossyScale;
+        var center = body.position + body.rotation * Vector3.Scale(capsule.center, scale);
+        // The fighter's capsule runs along local Z.
+        float radius = capsule.radius * Mathf.Max(scale.x, scale.y);
+        var axis = body.rotation * Vector3.forward * Mathf.Max(0, capsule.height * scale.z * .5f - radius);
+        flightContacts ??= new Collider[8];
+        int count;
+        while ((count = Physics.OverlapCapsuleNonAlloc(center - axis, center + axis, radius,
+                   flightContacts, Physics.AllLayers, QueryTriggerInteraction.Ignore)) == flightContacts.Length)
+            System.Array.Resize(ref flightContacts, flightContacts.Length * 2);
+        for (int i = 0; i < count; i++)
+            CheckCrash(flightContacts[i]);
+    }
+
+    void CheckCrash(Collider hit)
+    {
+        if (hit.attachedRigidbody == body) return;
+        var target = hit.attachedRigidbody ? hit.attachedRigidbody.gameObject : hit.gameObject;
+        if (target.TryGetComponent<NpcDamage>(out var other) && other.aircraft)
+            other.health.TakeDamage(other.health.CurrentHealth);
+        else if (!hit.TryGetComponent<FallSurface>(out _) && !target.TryGetComponent<PoliceTank>(out _) &&
+                 !(target.TryGetComponent<SliceableBuilding>(out var building) &&
+                   building.BuildingSize == SliceableBuilding.Size.Medium))
+            return;
+        health.TakeDamage(health.CurrentHealth);
+    }
+
     void OnCollisionEnter(Collision collision)
     {
+        if (aircraft) CheckCrash(collision.collider);
         if (!body.useGravity || !collision.collider.TryGetComponent<FallSurface>(out _)) return;
         // The physics contact offset can put the reported contact above the floor.
         float height = peak - capsule.bounds.extents.y - collision.collider.bounds.max.y;

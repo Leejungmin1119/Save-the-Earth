@@ -229,9 +229,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ae0cdc2060ebf2245ac2c7b92e31e97a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GuidedMissile
+  launchSpeed: 10
+  launchSpeedDuration: 1
   maxSpeed: 40
   acceleration: 40
   turnRate: 90
+  turnRateAtMaxSpeed: 5
   lifetime: 8
   directDamage: 150
   splashDamage: 100

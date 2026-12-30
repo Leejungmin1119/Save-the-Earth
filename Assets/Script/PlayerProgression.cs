@@ -24,6 +24,7 @@ public sealed class PlayerProgression : MonoBehaviour
     [SerializeField] int[] starDeadlines = { 30, 60, 120, 210, 300 };
     [Header("HUD")]
     [SerializeField] Text scoreLabel;
+    [SerializeField] Text timerLabel;
     [SerializeField] Text levelLabel;
     [SerializeField] ArcaneGauge xpGauge;
     [SerializeField] SkillSlot[] slots;
@@ -35,7 +36,8 @@ public sealed class PlayerProgression : MonoBehaviour
     public int TotalScore => BaseScore + TimeBonus;
     Health health;
     WantedLevel wanted;
-    double startedAt;
+    int displayedSecond = -1;
+    static double ElapsedSeconds => Time.timeSinceLevelLoadAsDouble;
     public int Required => firstRequirement + (Level - 1) * requirementIncrease;
     // Slot order: Shift, slash, black hole, meteor, ultimate.
     static readonly int[][] Unlocks =
@@ -60,7 +62,6 @@ public sealed class PlayerProgression : MonoBehaviour
     {
         health = GetComponent<Health>();
         wanted = GetComponent<WantedLevel>();
-        startedAt = Time.unscaledTimeAsDouble;
     }
 
     void OnEnable() => wanted.StarReached += AwardTimeBonus;
@@ -72,10 +73,18 @@ public sealed class PlayerProgression : MonoBehaviour
         RefreshScore();
     }
 
+    void Update()
+    {
+        int seconds = (int)ElapsedSeconds;
+        if (seconds == displayedSecond) return;
+        displayedSecond = seconds;
+        timerLabel.text = $"{seconds / 60:D2}:{seconds % 60:D2}";
+    }
+
     void AwardTimeBonus(int stars)
     {
         if (stars < 1 || stars > starDeadlines.Length) return;
-        double remaining = starDeadlines[stars - 1] - (Time.unscaledTimeAsDouble - startedAt);
+        double remaining = starDeadlines[stars - 1] - ElapsedSeconds;
         if (remaining < 1) return;
         TimeBonus += (int)remaining;
         RefreshScore();

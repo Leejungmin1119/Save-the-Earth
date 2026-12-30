@@ -14,7 +14,7 @@ public sealed class PlayerTelekinesis : MonoBehaviour
     [SerializeField] Image aimDot;
     [SerializeField, Min(.1f), InspectorName("Max Grab Distance (m)"), Tooltip("카메라에서 대상 표면까지의 최대 거리")] float range = 15f;
     [SerializeField, Range(1, PlayerProgression.MaxLevel)] int rank2Level = 5;
-    [SerializeField, Min(0f)] float rank2ExtraRange = 10f;
+    [SerializeField, Min(0f)] float rank2ExtraRange = 15f;
     [SerializeField, Min(1)] int mediumImpactDamage = 100;
     [SerializeField, Min(1)] int mediumHeldDamage = 20;
     [SerializeField, Min(0)] int mediumMissDamage = 50;
