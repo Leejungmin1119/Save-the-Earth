@@ -29,6 +29,7 @@ public sealed class PlayerTelekinesis : MonoBehaviour
     float sampleWindow = .12f;
 
     PlayerMouseLook look;
+    SkillAimPreview preview;
     Rigidbody held;
     public bool IsHolding => held;
     Material outlineMaterial;
@@ -42,6 +43,7 @@ public sealed class PlayerTelekinesis : MonoBehaviour
     void Awake()
     {
         look = GetComponent<PlayerMouseLook>();
+        preview = GetComponent<SkillAimPreview>();
         outlineMaterial = new Material(outlineShader);
     }
 
@@ -50,7 +52,7 @@ public sealed class PlayerTelekinesis : MonoBehaviour
     {
         var mouse = Mouse.current;
         // The slash skill disables mouse look and releases the cursor while aiming.
-        if (!look.isActiveAndEnabled || !Application.isFocused || mouse == null ||
+        if (!look.isActiveAndEnabled || (preview && preview.ConsumesMouse) || !Application.isFocused || mouse == null ||
             Cursor.lockState != CursorLockMode.Locked)
         {
             Release(false);

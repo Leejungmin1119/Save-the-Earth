@@ -10,7 +10,7 @@ public sealed class PlayerHealthText : MonoBehaviour
     void Start()
     {
         label = GetComponent<Text>();
-        player.Damaged += Refresh;
+        player.Changed += Refresh;
         Refresh();
     }
 
@@ -18,6 +18,6 @@ public sealed class PlayerHealthText : MonoBehaviour
 
     void OnDestroy()
     {
-        if (player) player.Damaged -= Refresh;
+        if (player) player.Changed -= Refresh;
     }
 }

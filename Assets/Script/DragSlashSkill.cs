@@ -37,6 +37,7 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     Font messageFont;
     float hideReasonAt;
     PlayerMouseLook look;
+    PlayerProgression progression;
     Volume monochrome;
     CombatEffects effects;
     DragTrail trail;
@@ -53,6 +54,7 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     void Awake()
     {
         look = GetComponent<PlayerMouseLook>();
+        progression = GetComponent<PlayerProgression>();
         readyBorder = slotBorder.effectColor;
         keyColor = keyBadge.color;
         messageFont = Font.CreateDynamicFontFromOSFont(
@@ -96,7 +98,12 @@ public sealed partial class DragSlashSkill : MonoBehaviour
             monochrome.weight = 1;
         }
 
-        if (active && now >= endsAt)
+        if (active && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+        {
+            cancelReason.enabled = false;
+            Finish(now);
+        }
+        else if (active && now >= endsAt)
         {
             Notify("사용 시간이 끝났습니다");
             Finish(now);
@@ -208,12 +215,13 @@ public sealed partial class DragSlashSkill : MonoBehaviour
     void Slash(Vector2 end)
     {
         effects.Release(end);
+        int slashDamage = progression ? Mathf.RoundToInt(damage * progression.Multiplier(1)) : damage;
         bool hit = false;
         foreach (var npc in FindObjectsByType<NpcDamage>())
         {
-            if (!npc.isActiveAndEnabled || !npc.Slash(view, stroke, damage, out var point))
+            if (!npc.isActiveAndEnabled || !npc.Slash(view, stroke, slashDamage, out var point))
                 continue;
-            if (!npc.TryGetComponent<SoldierAttack>(out _))
+            if (npc.TryGetComponent<CivilianBehaviour>(out _))
                 CivilianSlashed?.Invoke(point);
             hit = true;
             effects.Impact(point, true, false);

@@ -56,13 +56,36 @@ public sealed class NpcDamage : MonoBehaviour
     void OnDamaged()
     {
         if (numbers) numbers.Show(capsule, slashDamage > 0 ? slashDamage : health.LastDamage);
-        if (health.CurrentHealth == 0) Destroy(gameObject);
+        if (health.CurrentHealth == 0)
+        {
+            var progression = FindAnyObjectByType<PlayerProgression>();
+            if (progression) progression.RewardDefeat(this);
+            Destroy(gameObject);
+        }
     }
 
     public bool Slash(Camera view, List<Vector2> stroke, int damage, out Vector3 point)
     {
         point = default;
         if (health.CurrentHealth == 0) return false;
+        // Vehicles use a compound visual model. Test the hull without splitting its children.
+        if (TryGetComponent<PoliceHelicopter>(out _) || TryGetComponent<PoliceTank>(out _) ||
+            TryGetComponent<PoliceFighter>(out _))
+        {
+            for (int i = 1; i < stroke.Count; i++)
+            {
+                int steps = Mathf.CeilToInt(Vector2.Distance(stroke[i - 1], stroke[i]) / 4f);
+                for (int j = 0; j <= steps && steps > 0; j++)
+                {
+                    var pixel = Vector2.Lerp(stroke[i - 1], stroke[i], (float)j / steps);
+                    if (!capsule.Raycast(view.ScreenPointToRay(pixel), out var hit, view.farClipPlane)) continue;
+                    point = hit.point;
+                    health.TakeDamage(damage);
+                    return true;
+                }
+            }
+            return false;
+        }
         var filter = GetComponent<MeshFilter>();
         parts ??= new List<CubeCut.Hull> { CubeCut.FromMesh(filter.sharedMesh) };
         if (!SliceableBuilding.SplitPath(transform, view, stroke, parts, 2f,

@@ -6,6 +6,9 @@ using UnityEngine;
 public sealed partial class SliceableBuilding : MonoBehaviour
 {
     internal static event System.Action<Vector3> Sliced;
+    public enum Size { Small, Medium, Large }
+    [SerializeField] Size size = Size.Small;
+    bool rewarded;
 
     CubeCut.Hull hull = CubeCut.InitialHull();
     Mesh remnant;
@@ -195,6 +198,12 @@ public sealed partial class SliceableBuilding : MonoBehaviour
         Physics.IgnoreCollision(collider, GetComponent<MeshCollider>());
         Destroy(section, 5f);
         Destroy(mesh, 5f);
+        if (!rewarded)
+        {
+            rewarded = true;
+            var progression = FindAnyObjectByType<PlayerProgression>();
+            if (progression) progression.RewardStructure(size);
+        }
     }
 
     void OnDestroy()

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
@@ -22,6 +21,10 @@ public sealed class BlackHoleSkill : MonoBehaviour
     [SerializeField, Min(.05f)] float tickInterval = 1;
     [SerializeField, Min(1)] int tickDamage = 5;
     [SerializeField, Min(1)] int explosionDamage = 100;
+    [Header("Healing per target inside core per tick")]
+    [SerializeField, Min(0)] int rank1Heal = 5;
+    [SerializeField, Min(0)] int rank2Heal = 8;
+    [SerializeField, Min(0)] int rank3Heal = 15;
     [Header("Presentation")]
     [SerializeField] Text countdown;
     [SerializeField] RectTransform shade;
@@ -29,13 +32,18 @@ public sealed class BlackHoleSkill : MonoBehaviour
     [SerializeField] AudioClip suction, burst;
     [SerializeField, Range(0, 1)] float volume = .6f;
 
-    readonly Dictionary<Health, float> ticks = new();
+    readonly Dictionary<Health, (float next, float remainder)> ticks = new();
     readonly HashSet<Health> absorbed = new();
     readonly HashSet<Health> seen = new();
     Collider[] nearby = new Collider[32];
     Health player;
     WantedLevel wanted;
-    PlayerMouseLook look;
+    PlayerProgression progression;
+    float castMultiplier;
+    int castHeal;
+    public bool CanCast => isActiveAndEnabled && !active && Time.time >= readyAt &&
+        (!progression || progression.Rank(2) > 0);
+    public float Radius => pullRadius;
     Transform disc;
     Material visual;
     AudioSource sound;
@@ -48,7 +56,7 @@ public sealed class BlackHoleSkill : MonoBehaviour
     {
         player = GetComponent<Health>();
         wanted = GetComponent<WantedLevel>();
-        look = GetComponent<PlayerMouseLook>();
+        progression = GetComponent<PlayerProgression>();
         var effect = new GameObject("Black Hole");
         disc = effect.transform;
         effect.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
@@ -67,10 +75,6 @@ public sealed class BlackHoleSkill : MonoBehaviour
     void Update()
     {
         float now = Time.time;
-        var keyboard = Keyboard.current;
-        if (!active && now >= readyAt && player.CurrentHealth > 0 && look.isActiveAndEnabled &&
-            keyboard != null && (keyboard.digit2Key.wasPressedThisFrame || keyboard.numpad2Key.wasPressedThisFrame))
-            Cast(now);
 
         if (active && now >= started + lifetime) Explode(now);
         float remaining = Mathf.Max(0, readyAt - now);
@@ -97,13 +101,23 @@ public sealed class BlackHoleSkill : MonoBehaviour
         if (disc.gameObject.activeSelf) disc.rotation = view.transform.rotation;
     }
 
-    void Cast(float now)
+    public Vector3 AimPoint()
     {
         var ray = view.ViewportPointToRay(new Vector3(.5f, .5f, 0));
         float distance = Mathf.Min(aimDistance, emptyDistance);
         if (Physics.Raycast(ray, out var hit, aimDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             distance = Mathf.Max(1.7f, hit.distance - .65f);
-        disc.position = ray.GetPoint(distance);
+        return ray.GetPoint(distance);
+    }
+
+    public void CastAt(Vector3 point)
+    {
+        if (!CanCast || player.CurrentHealth <= 0) return;
+        float now = Time.time;
+        disc.position = point;
+        castMultiplier = progression ? progression.Multiplier(2) : 1f;
+        int rank = progression ? progression.Rank(2) : 1;
+        castHeal = rank switch { 3 => rank3Heal, 2 => rank2Heal, _ => rank1Heal };
         started = now;
         readyAt = now + Mathf.Max(lifetime, cooldown);
         active = true;
@@ -127,6 +141,7 @@ public sealed class BlackHoleSkill : MonoBehaviour
             System.Array.Resize(ref nearby, nearby.Length * 2);
         }
         seen.Clear();
+        int healing = 0;
         for (int i = 0; i < count; i++)
         {
             var body = nearby[i].attachedRigidbody;
@@ -137,14 +152,20 @@ public sealed class BlackHoleSkill : MonoBehaviour
             if (offset.sqrMagnitude > pullRadius * pullRadius || !seen.Add(hp)) continue;
             body.linearVelocity = Vector3.ClampMagnitude(offset * 5, pullSpeed);
             absorbed.Add(hp);
-            if (!ticks.TryGetValue(hp, out float next)) next = Time.time + tickInterval;
-            while (Time.time >= next && hp.CurrentHealth > 0)
+            if (!ticks.TryGetValue(hp, out var tick)) tick = (Time.time + tickInterval, 0f);
+            while (Time.time >= tick.next && hp.CurrentHealth > 0)
             {
-                Damage(hp, tickDamage);
-                next += tickInterval;
+                // Carry half points forward so two 7.5 damage ticks total 15.
+                float exact = tickDamage * castMultiplier + tick.remainder;
+                int amount = Mathf.FloorToInt(exact);
+                Damage(hp, amount);
+                if (offset.sqrMagnitude <= coreRadius * coreRadius) healing += castHeal;
+                tick.remainder = exact - amount;
+                tick.next += tickInterval;
             }
-            ticks[hp] = next;
+            ticks[hp] = tick;
         }
+        if (healing > 0) player.Heal(healing);
         // Re-entry starts a fresh tick interval. Explosion eligibility lasts for the cast.
         foreach (var hp in absorbed)
             if (!seen.Contains(hp)) ticks.Remove(hp);
@@ -166,7 +187,7 @@ public sealed class BlackHoleSkill : MonoBehaviour
     {
         active = false;
         flashAt = now;
-        foreach (var hp in absorbed) Damage(hp, explosionDamage);
+        foreach (var hp in absorbed) Damage(hp, Mathf.RoundToInt(explosionDamage * castMultiplier));
         absorbed.Clear();
         seen.Clear();
         ticks.Clear();

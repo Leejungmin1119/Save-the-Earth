@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
@@ -30,7 +29,11 @@ public sealed class FireMeteorSkill : MonoBehaviour
     readonly HashSet<Health> victims = new();
     Health player;
     WantedLevel wanted;
-    PlayerMouseLook look;
+    PlayerProgression progression;
+    int castDamage;
+    public bool CanCast => isActiveAndEnabled && !falling && Time.time >= readyAt &&
+        (!progression || progression.Rank(3) > 0);
+    public float Radius => blastRadius;
     Transform root, rock, plume, warning;
     Mesh rockMesh;
     Material flame, marker;
@@ -44,7 +47,7 @@ public sealed class FireMeteorSkill : MonoBehaviour
     {
         player = GetComponent<Health>();
         wanted = GetComponent<WantedLevel>();
-        look = GetComponent<PlayerMouseLook>();
+        progression = GetComponent<PlayerProgression>();
         root = new GameObject("Fire Meteor").transform;
         root.gameObject.SetActive(false);
         sound = root.gameObject.AddComponent<AudioSource>();
@@ -88,10 +91,6 @@ public sealed class FireMeteorSkill : MonoBehaviour
     void Update()
     {
         float now = Time.time;
-        var kb = Keyboard.current;
-        if (kb != null && (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame)
-            && !falling && now >= readyAt && player.CurrentHealth > 0 && look.isActiveAndEnabled)
-            Cast(now);
 
         float remaining = Mathf.Max(0, readyAt - now);
         shade.anchorMax = new Vector2(1, Mathf.Clamp01(remaining / cooldown));
@@ -130,14 +129,21 @@ public sealed class FireMeteorSkill : MonoBehaviour
         if (root.gameObject.activeSelf) plume.rotation = view.transform.rotation;
     }
 
-    void Cast(float now)
+    public Vector3 AimPoint()
     {
-        // Lock a world position. NPCs can enter or leave the area during the descent.
         Ray ray = new Ray(view.transform.position, view.transform.forward);
-        target = Physics.Raycast(ray, out var hit, aimDistance, Physics.DefaultRaycastLayers,
+        return Physics.Raycast(ray, out var hit, aimDistance, Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore) ? hit.point : ray.GetPoint(Mathf.Min(emptyDistance, aimDistance));
+    }
+
+    public void CastAt(Vector3 point)
+    {
+        if (!CanCast || player.CurrentHealth <= 0) return;
+        float now = Time.time;
+        target = point;
+        castDamage = progression ? Mathf.RoundToInt(damage * progression.Multiplier(3)) : damage;
         // Shorten close-range drops so the meteor spends time inside the camera's field of view.
-        height = Mathf.Min(fallHeight, Mathf.Max(rockRadius * 3, Vector3.Distance(ray.origin, target) * .94f));
+        height = Mathf.Min(fallHeight, Mathf.Max(rockRadius * 3, Vector3.Distance(view.transform.position, target) * .94f));
         started = now;
         readyAt = now + Mathf.Max(cooldown, fallTime);
         falling = true;
@@ -188,7 +194,7 @@ public sealed class FireMeteorSkill : MonoBehaviour
                 wanted.ReportAttack();
                 CivilianBehaviour.Alarm(target);
             }
-            hp.TakeDamage(damage);
+            hp.TakeDamage(castDamage);
         }
         victims.Clear();
     }

@@ -4,9 +4,7 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(CharacterController))]
 public sealed class PlayerMovement : MonoBehaviour
 {
-    [SerializeField, Min(0f), Tooltip("걷기 속도 (m/s)")]
-    private float walkSpeed = 5f;
-    [SerializeField, Min(0f), Tooltip("Shift를 누르는 동안의 속도 (m/s)")]
+    [SerializeField, Min(0f), Tooltip("기본 이동 속도 (m/s)")]
     private float runSpeed = 9f;
     [SerializeField, Min(0f), Tooltip("점프 높이 (m)")]
     private float jumpHeight = 1.5f;
@@ -21,6 +19,14 @@ public sealed class PlayerMovement : MonoBehaviour
         controller = GetComponent<CharacterController>();
     }
 
+    public void TeleportTo(Vector3 destination)
+    {
+        controller.enabled = false;
+        transform.position = destination;
+        verticalSpeed = 0f;
+        controller.enabled = true;
+    }
+
     private void Update()
     {
         Keyboard keyboard = Keyboard.current;
@@ -32,9 +38,8 @@ public sealed class PlayerMovement : MonoBehaviour
         {
             float x = keyboard.dKey.ReadValue() - keyboard.aKey.ReadValue();
             float z = keyboard.wKey.ReadValue() - keyboard.sKey.ReadValue();
-            bool running = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
             Vector3 direction = (transform.right * x + transform.forward * z).normalized;
-            velocity = direction * (running ? runSpeed : walkSpeed);
+            velocity = direction * runSpeed;
 
             if (controller.isGrounded && keyboard.spaceKey.wasPressedThisFrame)
                 verticalSpeed = Mathf.Sqrt(2f * gravity * jumpHeight);

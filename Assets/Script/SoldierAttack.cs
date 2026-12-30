@@ -12,6 +12,8 @@ public sealed class SoldierAttack : MonoBehaviour
     [SerializeField, Min(0f)] float chaseSpeed = 3.5f;
 
     Rigidbody body;
+    PolicePistol pistol;
+    public bool HasPistol => pistol != null;
     Health health;
     Health player;
     bool alerted;
@@ -25,6 +27,7 @@ public sealed class SoldierAttack : MonoBehaviour
     void Awake()
     {
         body = GetComponent<Rigidbody>();
+        pistol = GetComponent<PolicePistol>();
         health = GetComponent<Health>();
     }
 
@@ -81,12 +84,14 @@ public sealed class SoldierAttack : MonoBehaviour
         var facing = new Vector3(offset.x, 0, offset.z);
         if (facing.sqrMagnitude > .001f)
             body.MoveRotation(Quaternion.LookRotation(facing));
-        if (offset.sqrMagnitude <= attackRange * attackRange)
+        if (offset.sqrMagnitude <= attackRange * attackRange &&
+            (!pistol || pistol.ClearShot(player.transform, out _)))
         {
             StopChaseMovement();
             return;
         }
         offset.y = 0f;
+        if (pistol) offset = pistol.Steer(body.position, offset);
         Vector3 velocity = Vector3.ClampMagnitude(offset / Time.fixedDeltaTime, chaseSpeed);
         velocity.y = body.linearVelocity.y;
         body.linearVelocity = velocity;
@@ -103,8 +108,14 @@ public sealed class SoldierAttack : MonoBehaviour
     // Resolve after the player's movement and telekinesis input for this frame.
     void LateUpdate()
     {
-        if (held || !CanEngage ||
+        if (held || !CanEngage || (pistol && (!alerted || telekinesis)) ||
             (player.transform.position - transform.position).sqrMagnitude > attackRange * attackRange)
+        {
+            Interrupt();
+            return;
+        }
+        Vector3 impact = default;
+        if (pistol && !pistol.ClearShot(player.transform, out impact))
         {
             Interrupt();
             return;
@@ -114,9 +125,9 @@ public sealed class SoldierAttack : MonoBehaviour
             IsCasting = true;
             hitAt = Time.time + castTime;
         }
-        else if (Time.time >= hitAt)
+        else if (Time.time >= hitAt && (!pistol || pistol.TryFire(impact)))
         {
-            IsCasting = false;
+            if (!pistol) IsCasting = false;
             player.TakeDamage(attackDamage);
         }
     }

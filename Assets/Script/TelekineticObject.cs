@@ -11,7 +11,7 @@ public sealed class TelekineticObject : MonoBehaviour
 
     static bool IsProtected(GameObject target) =>
         target.TryGetComponent<SliceableBuilding>(out _) ||
-        (target.TryGetComponent<NpcDamage>(out _) && !target.TryGetComponent<SoldierAttack>(out _));
+        target.TryGetComponent<CivilianBehaviour>(out _);
 
     void Awake() => body = GetComponent<Rigidbody>();
 
